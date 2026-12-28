@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>练唱</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="练唱">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171a" media="(prefers-color-scheme: dark)">
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--line:#e3dfd6;--tx:#1d2125;--tx2:#667079;--ac:#1f7a6b;--ac-tx:#fff;--ok:#1f9d6b;--warn:#c9822a;--miss:#b9483f;--r:16px}
+@media (prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2226;--line:#2e353b;--tx:#eceff1;--tx2:#98a2ab;--ac:#49b8a4;--ac-tx:#0c1614;--ok:#4cc38f;--warn:#e0a252;--miss:#e5766c}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{min-height:100vh;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 28px)}
+main{max-width:520px;margin:0 auto}
+[hidden]{display:none!important}
+h1{font-size:30px;margin:6px 0 2px;letter-spacing:.04em}
+h2{font-size:22px;margin:4px 0 6px}
+.sub,.desc{color:var(--tx2);margin:0 0 16px;font-size:15px}
+button{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:48px;padding:0 16px;cursor:pointer}
+button:active{transform:scale(.98)}
+button.pri{background:var(--ac);border-color:var(--ac);color:var(--ac-tx);font-weight:700}
+button.link{border:0;background:none;color:var(--ac);padding:0 4px;min-height:44px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-bottom:12px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ex{display:flex;align-items:center;gap:14px;width:100%;text-align:left;min-height:76px;border-radius:var(--r);margin-bottom:12px;padding:12px 16px}
+.ex .n{flex:0 0 36px;height:36px;border-radius:50%;background:var(--ac);color:var(--ac-tx);display:grid;place-items:center;font-weight:700}
+.ex b{display:block;font-size:17px}
+.ex span{color:var(--tx2);font-size:14px}
+.ex .st{margin-left:auto;font-size:14px;color:var(--tx2);white-space:nowrap}
+.ex .st.done{color:var(--ok);font-weight:700}
+.back{margin:0 0 6px -4px}
+#say{font-size:20px;font-weight:700;min-height:64px;margin:14px 0 8px}
+.meter{position:relative;height:56px;border-radius:28px;background:var(--card);border:1px solid var(--line);margin:8px 0 4px;overflow:hidden}
+.meter .zone{position:absolute;left:34.25%;width:31.5%;top:0;bottom:0;background:color-mix(in srgb,var(--ok) 22%,transparent)}
+.meter .dot{position:absolute;top:8px;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--warn);left:50%;opacity:0;transition:left .08s linear,background .15s}
+.meter .dot.on{opacity:1}.meter .dot.ok{background:var(--ok)}
+.ml{display:flex;justify-content:space-between;color:var(--tx2);font-size:13px;padding:0 6px}
+#hint{min-height:30px;font-size:17px;text-align:center;margin:6px 0}
+#chips{display:flex;gap:4px;margin:6px 0}
+.chip{flex:1 1 0;min-width:0;max-width:56px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);display:grid;place-items:center;font-weight:700}
+.chip.now{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac) inset}
+.chip.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.chip.hi,.chip.lo{background:var(--warn);border-color:var(--warn);color:#fff}
+.chip.miss{background:var(--miss);border-color:var(--miss);color:#fff}
+canvas{display:block;width:100%;height:190px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);margin:8px 0}
+#refs{display:flex;gap:6px;margin:8px 0}#refs button{flex:1;padding:0}
+#res{font-size:16px}
+#res .big{font-size:34px;font-weight:800;line-height:1.2}
+.acts{display:flex;gap:10px;margin-top:14px}.acts button{flex:1}
+.opt{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.opt button:first-child{flex:1;text-align:left;min-height:60px}
+.opt small{display:block;color:var(--tx2)}
+.log{width:100%;border-collapse:collapse;font-size:15px}
+.log th,.log td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--line)}
+.log th{color:var(--tx2);font-weight:400;font-size:13px}.log td:first-child,.log th:first-child{text-align:left}
+.tips{color:var(--tx2);font-size:14px;padding-left:1.2em;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+
+<section id="home">
+  <h1>练唱</h1>
+  <p class="sub">每天 10 分钟，按顺序做完三个练习。</p>
+  <div class="card row"><div>我的音区：<b id="voice">未设置</b></div><button class="link" id="chg">更改</button></div>
+  <button class="ex" data-ex="slide"><div class="n">1</div><div><b>热身滑音</b><span>闭嘴哼「嗯」，从低滑到高再滑回来</span></div><div class="st" id="st-slide"></div></button>
+  <button class="ex" data-ex="match"><div class="n">2</div><div><b>单音对准</b><span>听一个音，唱出同一个音并稳住</span></div><div class="st" id="st-match"></div></button>
+  <button class="ex" data-ex="scale"><div class="n">3</div><div><b>音阶跟唱</b><span>哆来咪发嗦发咪来哆，一个一个跟</span></div><div class="st" id="st-scale"></div></button>
+  <button class="ex" data-ex="free"><div class="n">♪</div><div><b>自由看音高</b><span>随便唱，看自己在哪个音上</span></div></button>
+  <div class="card">
+    <b>最近 7 天</b>
+    <table class="log" id="log"></table>
+    <ul class="tips"><li>小声唱，先听清再开口。</li><li>戴耳机时示范音更清楚。</li><li>喉咙发紧或疼就停下休息。</li></ul>
+  </div>
+</section>
+
+<section id="setup" hidden>
+  <h2>选择你的音区</h2>
+  <p class="desc">这决定示范音有多高。点「试听」，选跟着哼不费劲的那个，以后随时能改。</p>
+  <div class="opt"><button data-base="48"><b>低音</b><small>多数男声</small></button><button data-try="48">试听</button></div>
+  <div class="opt"><button data-base="53"><b>中音</b><small>偏高的男声、偏低的女声</small></button><button data-try="53">试听</button></div>
+  <div class="opt"><button data-base="57"><b>高音</b><small>多数女声</small></button><button data-try="57">试听</button></div>
+  <div class="card">
+    <b>不确定？按我的声音来定</b>
+    <p class="desc" id="autosay">点下面的按钮，用平时说话的音高哼「嗯——」，保持 3 秒。</p>
+    <button class="pri" id="auto" style="width:100%">开始听我的声音</button>
+  </div>
+</section>
+
+<section id="run" hidden>
+  <button class="link back" id="back">‹ 返回</button>
+  <h2 id="rt"></h2>
+  <p class="desc" id="rd"></p>
+  <div id="chips"></div>
+  <div id="say"></div>
+  <div id="mwrap"><div class="meter"><div class="zone"></div><div class="dot" id="dot"></div></div><div class="ml"><span>偏低</span><span>对准</span><span>偏高</span></div></div>
+  <div id="hint"></div>
+  <canvas id="cv"></canvas>
+  <div id="refs"></div>
+  <div id="res"></div>
+  <div class="acts"><button class="pri" id="go">开始</button><button id="demo">听示范</button></div>
+</section>
+
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const DEG=[0,2,4,5,7,9,11],NAME=['哆','来','咪','发','嗦','拉','西'];
+const LET=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const VOICE={48:'低音',53:'中音',57:'高音'};
+const TOL=35; // cents either side that counts as in tune
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let base=store.get('sing.base',null);
+
+const f2m=f=>69+12*Math.log2(f/440),m2f=m=>440*2**((m-69)/12);
+const letter=m=>LET[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1);
+const solfa=m=>{const i=DEG.indexOf(((Math.round(m)-base)%12+12)%12);return i<0?'':NAME[i]};
+// distance to the target in cents, ignoring which octave the singer is in
+const cents=(m,t)=>(((m-t)*100+600)%1200+1200)%1200-600;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ---------- audio ---------- */
+let ac,wave,analyser,buf,stream,onPitch=null,hist=[],voices=[];
+async function ensureAudio(){
+  if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();
+    const n=8,re=new Float32Array(n),im=new Float32Array(n);for(let h=1;h<n;h++)im[h]=1/Math.pow(h,1.6);
+    wave=ac.createPeriodicWave(re,im)}
+  if(ac.state!=='running')await ac.resume();
+}
+async function ensureMic(){
+  await ensureAudio();
+  if(analyser)return;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('nomic');
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  analyser=ac.createAnalyser();analyser.fftSize=2048;
+  ac.createMediaStreamSource(stream).connect(analyser);
+  buf=new Float32Array(analyser.fftSize);
+}
+function stopMic(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;analyser=null}
+function tone(m0,dur,m1){
+  const t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();
+  o.setPeriodicWave(wave);o.frequency.setValueAtTime(m2f(m0),t);
+  if(m1!=null)o.frequency.exponentialRampToValueAtTime(m2f(m1),t+dur);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.04);
+  g.gain.setValueAtTime(.5,t+dur-.06);g.gain.linearRampToValueAtTime(0,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur+.05);voices.push(g);
+  o.onended=()=>{voices=voices.filter(x=>x!==g)};
+  return sleep(dur*1000);
+}
+function silence(){voices.forEach(g=>{try{g.gain.cancelScheduledValues(0);g.gain.value=0}catch(e){}});voices=[]}
+
+// YIN pitch detector: returns Hz, or null when there is no clear pitch
+let yd,ycm;
+function detect(b,sr){
+  const n=b.length;let rms=0;for(let i=0;i<n;i++)rms+=b[i]*b[i];
+  if(Math.sqrt(rms/n)<.004)return null;
+  const maxLag=Math.min(Math.floor(sr/70),n>>1),minLag=Math.floor(sr/1000),W=n-maxLag;
+  if(!yd||yd.length<=maxLag){yd=new Float32Array(maxLag+2);ycm=new Float32Array(maxLag+2)}
+  let run=0;ycm[0]=1;
+  for(let tau=1;tau<=maxLag;tau++){let s=0;for(let i=0;i<W;i++){const x=b[i]-b[i+tau];s+=x*x}
+    yd[tau]=s;run+=s;ycm[tau]=run?s*tau/run:1}
+  let tau=-1;
+  for(let t=minLag;t<maxLag;t++)if(ycm[t]<.12){while(t+1<maxLag&&ycm[t+1]<ycm[t])t++;tau=t;break}
+  if(tau<1)return null;
+  const a=ycm[tau-1],c=ycm[tau],d=ycm[tau+1],den=a-2*c+d;
+  return sr/(tau+(den?(a-d)/(2*den):0));
+}
+setInterval(()=>{
+  if(!analyser||!onPitch)return;
+  analyser.getFloatTimeDomainData(buf);
+  const f=detect(buf,ac.sampleRate);hist.push(f?f2m(f):null);if(hist.length>5)hist.shift();
+  const v=hist.filter(x=>x!=null).sort((a,b)=>a-b);
+  onPitch(v.length>=3?v[v.length>>1]:null,performance.now());
+},30);
+
+/* ---------- views ---------- */
+let run=0,cur=null;
+const alive=id=>id===run;
+function show(id){for(const s of ['home','setup','run'])$('#'+s).hidden=s!==id;scrollTo(0,0)}
+function goHome(){run++;onPitch=null;silence();stopMic();cur=null;drawHome();show('home')}
+const say=t=>{$('#say').textContent=t};
+function setMeter(c,label){
+  const d=$('#dot');
+  if(c==null){d.classList.remove('on');$('#hint').textContent=label||'';return}
+  d.classList.add('on');d.classList.toggle('ok',Math.abs(c)<=TOL);
+  d.style.left=(50+Math.max(-100,Math.min(100,c))*.45)+'%';
+  $('#hint').textContent=label!=null?label:c<-TOL?'偏低，往上一点 ↑':c>TOL?'偏高，往下一点 ↓':'对准了，稳住';
+}
+function chips(names){$('#chips').innerHTML=names.map(n=>`<div class="chip">${n}</div>`).join('')}
+const chip=(i,c)=>{const e=$('#chips').children[i];if(e)e.className='chip '+c};
+function result(big,text){$('#res').innerHTML=`<div class="card"><div class="big">${big}</div>${text}</div>`}
+
+function drawHome(){
+  $('#voice').textContent=base==null?'未设置':(VOICE[base]||'自定')+'（哆 = '+letter(base)+'）';
+  const log=store.get('sing.log',{}),t=log[today()]||{};
+  const st=(k,txt)=>{const e=$('#st-'+k);e.textContent=t[k]==null?'':txt;e.classList.toggle('done',t[k]!=null)};
+  st('slide','今天 '+t.slide+' 个半音');st('match','今天 '+t.match+'/5');st('scale','今天 '+t.scale+'/9');
+  const days=Object.keys(log).sort().slice(-7).reverse();
+  $('#log').innerHTML='<tr><th>日期</th><th>滑音</th><th>单音</th><th>音阶</th></tr>'+(days.length?days.map(d=>{const x=log[d];
+    return `<tr><td>${d.slice(5)}</td><td>${x.slide==null?'—':x.slide+' 半音'}</td><td>${x.match==null?'—':x.match+'/5'}</td><td>${x.scale==null?'—':x.scale+'/9'}</td></tr>`}).join('')
+    :'<tr><td colspan="4" style="text-align:center;color:var(--tx2)">还没有记录，从第 1 个练习开始</td></tr>');
+}
+function saveLog(k,v){const log=store.get('sing.log',{}),d=today();log[d]=log[d]||{};
+  if(log[d][k]==null||v>log[d][k])log[d][k]=v;store.set('sing.log',log)}
+
+/* ---------- pitch trace ---------- */
+const cv=$('#cv');let g2;
+function fit(){const r=devicePixelRatio||1;cv.width=cv.clientWidth*r;cv.height=cv.clientHeight*r;g2=cv.getContext('2d');g2.setTransform(r,0,0,r,0,0)}
+function trace(pts,t0,span,lo,hi){
+  const w=cv.clientWidth,h=cv.clientHeight,css=getComputedStyle(document.documentElement);
+  const y=m=>h-(m-lo)/(hi-lo)*h;
+  g2.clearRect(0,0,w,h);g2.font='12px system-ui';
+  g2.strokeStyle=css.getPropertyValue('--line');g2.fillStyle=css.getPropertyValue('--tx2');g2.lineWidth=1;
+  for(let m=Math.ceil(lo);m<=hi;m++){const s=solfa(m);if(s!=='哆')continue;
+    g2.beginPath();g2.moveTo(0,y(m));g2.lineTo(w,y(m));g2.stroke();g2.fillText('哆',6,y(m)-4)}
+  g2.strokeStyle=css.getPropertyValue('--ac');g2.lineWidth=3;g2.lineJoin=g2.lineCap='round';g2.beginPath();
+  let pen=false;
+  for(const p of pts){if(p.m==null){pen=false;continue}
+    const x=(p.t-t0)/span*w,yy=y(Math.max(lo,Math.min(hi,p.m)));
+    pen?g2.lineTo(x,yy):g2.moveTo(x,yy);pen=true}
+  g2.stroke();
+}
+
+/* ---------- exercises ---------- */
+const EX={
+slide:{title:'热身滑音',desc:'闭上嘴，小声哼「嗯——」。跟着提示从低慢慢滑到高，再滑回来。音量保持不变，脖子放松。',cv:1,demo:async()=>{await tone(base,3,base+12);await tone(base+12,3,base)},
+  async go(id){
+    const dur=12000,pts=[],t0=performance.now(),lo=base-8,hi=base+22;
+    await new Promise(res=>{onPitch=(m,t)=>{
+      if(!alive(id)||t-t0>dur){onPitch=null;return res()}
+      pts.push({t,m});trace(pts,t0,dur,lo,hi);
+      const s=(t-t0)/1000;say((s<1.5?'从低音开始哼':s<6?'慢慢往上滑 ↑':s<7?'到顶了':s<11.5?'慢慢滑回来 ↓':'回到低音')+'　'+Math.ceil((dur-(t-t0))/1000)+' 秒');
+    }});
+    if(!alive(id))return;
+    const v=pts.filter(p=>p.m!=null).map(p=>p.m).sort((a,b)=>a-b);
+    if(v.length<40){say('');return result('没听清','几乎没有检测到声音。离手机近一点，再试一次。')}
+    const span=Math.round(v[Math.floor(v.length*.95)]-v[Math.floor(v.length*.05)]);
+    saveLog('slide',span);say('');
+    result(span+' 个半音',span<3?'音高几乎没动。试着学警笛「呜——」那样，让声音越来越尖。'
+      :span<7?'已经滑起来了。下次再往上多滑一点，滑到快要发紧的地方再回头。'
+      :'很好，滑过了半个八度以上。保持小声、放松，每天做两三遍。');
+  }},
+match:{title:'单音对准',desc:'先听示范音，声音停了以后用「啊」唱出同一个音。圆点进到中间的绿色区域并稳住 1 秒，就算对准。',meter:1,
+  async go(id){
+    const notes=[0,2,4,5,7].sort(()=>Math.random()-.5).map(d=>base+d);let ok=0;
+    chips(notes.map(solfa));
+    for(let i=0;i<notes.length;i++){
+      chip(i,'now');setMeter(null);say(`第 ${i+1}/5 个音：先听`);
+      await tone(notes[i],1.6);if(!alive(id))return;await sleep(200);
+      say('现在唱「啊」，对准它');
+      const cs=[];
+      const got=await new Promise(res=>{let hold=0,last=0;const t0=performance.now();hist=[];
+        onPitch=(m,t)=>{
+          if(!alive(id)||t-t0>8000){onPitch=null;return res(false)}
+          if(m==null){setMeter(null);last=t;return}
+          const c=cents(m,notes[i]);cs.push(c);setMeter(c);
+          if(Math.abs(c)<=TOL){if(last)hold+=t-last;if(hold>=1000){onPitch=null;return res(true)}}else hold=0;
+          last=t}});
+      if(!alive(id))return;
+      cs.sort((a,b)=>a-b);const med=cs.length?cs[cs.length>>1]:null;
+      chip(i,got?'ok':med==null?'miss':med<0?'lo':'hi');if(got)ok++;
+      setMeter(null,got?'对准了！':med==null?'没听到声音':med<0?'这个音唱低了':'这个音唱高了');
+      await sleep(1100);
+    }
+    saveLog('match',ok);say('');setMeter(null);
+    result(ok+' / 5',ok===5?'全部对准。连续三天都能做到，就可以开始练歌了。'
+      :ok>=3?'不错。橙色的音是偏了的，再来一轮，开口前先在心里默唱一遍。'
+      :'刚开始都这样。先别急着唱，示范音响的时候认真听，再像滑音那样慢慢滑过去找它。');
+  }},
+scale:{title:'音阶跟唱',desc:'先完整听一遍音阶。然后每个音响一次，停了以后你唱一次，唱「啊」或者唱名都可以。',meter:1,
+  demo:async()=>{for(const d of [0,2,4,5,7,5,4,2,0])await tone(base+d,.7)},
+  async go(id){
+    const notes=[0,2,4,5,7,5,4,2,0].map(d=>base+d);let ok=0;
+    chips(notes.map(solfa));say('先听一遍');
+    for(const n of notes){await tone(n,.7);if(!alive(id))return}
+    await sleep(800);
+    for(let i=0;i<notes.length;i++){
+      chip(i,'now');setMeter(null);say(`听：${solfa(notes[i])}`);
+      await tone(notes[i],1.3);if(!alive(id))return;await sleep(150);
+      say(`唱：${solfa(notes[i])}`);
+      const cs=[];
+      await new Promise(res=>{const t0=performance.now();hist=[];
+        onPitch=(m,t)=>{
+          if(!alive(id)||t-t0>2600){onPitch=null;return res()}
+          if(m==null)return setMeter(null);
+          const c=cents(m,notes[i]);setMeter(c);if(t-t0>600)cs.push(c)}});
+      if(!alive(id))return;
+      cs.sort((a,b)=>a-b);const med=cs.length>=8?cs[cs.length>>1]:null;
+      const g=med==null?'miss':Math.abs(med)<=TOL?'ok':med<0?'lo':'hi';
+      chip(i,g);if(g==='ok')ok++;
+      setMeter(null,g==='ok'?'准':g==='miss'?'没听到声音':g==='lo'?'偏低了':'偏高了');
+      await sleep(700);
+    }
+    saveLog('scale',ok);say('');setMeter(null);
+    result(ok+' / 9',ok>=8?'很稳。连续三天 8 个以上，就可以开始练第一首歌。'
+      :ok>=5?'大部分对了。绿色是准的，橙色是偏高或偏低的，红色是没听到声音。把没变绿的那几个音单独多练几次。'
+      :'没关系，先回到「单音对准」把每个音练稳，再来唱音阶。');
+  }},
+free:{title:'自由看音高',desc:'随便哼或者唱，这里会显示你现在在哪个音上。下面的按钮可以播放参考音。',meter:1,cv:1,refs:1,
+  async go(id){
+    const pts=[],span=6000;say('开始唱吧');
+    await new Promise(res=>{onPitch=(m,t)=>{
+      if(!alive(id)){onPitch=null;return res()}
+      pts.push({t,m});while(pts.length&&t-pts[0].t>span)pts.shift();
+      trace(pts,t-span,span,base-8,base+22);
+      if(m==null)return setMeter(null);
+      const n=Math.round(m);setMeter((m-n)*100,(solfa(n)?solfa(n)+'　':'')+letter(n));
+    }});
+  }}
+};
+
+async function open(k){
+  if(base==null){pending=k;return show('setup')}
+  run++;cur=EX[k];const e=cur;
+  $('#rt').textContent=e.title;$('#rd').textContent=e.desc;
+  $('#chips').innerHTML='';$('#res').innerHTML='';say('');setMeter(null);
+  $('#mwrap').hidden=!e.meter;$('#hint').hidden=!e.meter;cv.hidden=!e.cv;$('#demo').hidden=!e.demo;
+  $('#refs').hidden=!e.refs;
+  $('#refs').innerHTML=e.refs?[0,2,4,5,7].map(d=>`<button data-ref="${base+d}">${NAME[DEG.indexOf(d)]}</button>`).join(''):'';
+  $('#go').textContent='开始';$('#go').hidden=false;show('run');if(e.cv)fit();
+}
+async function start(){
+  const id=++run,e=cur;silence();onPitch=null;
+  try{await ensureMic()}catch(err){
+    return result('用不了麦克风',err.message==='nomic'?'这个页面需要通过 https 打开才能用麦克风。'
+      :'请允许使用麦克风：在弹出的询问里点「允许」。如果之前点了拒绝，到 设置 → Safari → 麦克风 里改回来。')}
+  if(!alive(id))return;
+  $('#res').innerHTML='';$('#go').hidden=true;$('#demo').hidden=true;hist=[];
+  await e.go(id);
+  if(!alive(id))return;
+  $('#go').textContent='再来一次';$('#go').hidden=false;$('#demo').hidden=!e.demo;
+}
+let pending=null;
+function setBase(b){base=b;store.set('sing.base',b);silence();onPitch=null;stopMic();
+  if(pending){const k=pending;pending=null;open(k)}else goHome()}
+
+/* ---------- wiring ---------- */
+document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.ex)return open(b.dataset.ex);
+  if(b.dataset.base)return setBase(+b.dataset.base);
+  if(b.dataset.try){await ensureAudio();silence();const m=+b.dataset.try;for(const d of [0,2,4,5,7])await tone(m+d,.45);return}
+  if(b.dataset.ref){await ensureAudio();return tone(+b.dataset.ref,1.2)}
+  if(b.id==='chg'){pending=null;return show('setup')}
+  if(b.id==='back')return goHome();
+  if(b.id==='go')return start();
+  if(b.id==='demo'){const id=++run;await ensureAudio();silence();say('示范中…');await cur.demo();if(alive(id))say('');return}
+  if(b.id==='auto'){
+    const id=++run,out=$('#autosay');
+    try{await ensureMic()}catch(e){out.textContent='用不了麦克风，请先允许麦克风权限，或者直接在上面选一个音区。';return}
+    const v=[],t0=performance.now();out.textContent='正在听…用说话的音高哼「嗯——」';hist=[];
+    await new Promise(res=>{onPitch=(m,t)=>{if(!alive(id)||t-t0>3500){onPitch=null;return res()}if(m!=null)v.push(m)}});
+    if(!alive(id))return;
+    if(v.length<30){out.textContent='没听清，离手机近一点再试一次。';return}
+    v.sort((a,b)=>a-b);
+    // start the scale a little below the speaking pitch so all five notes sit in the easy range
+    setBase(Math.max(41,Math.min(62,Math.round(v[v.length>>1])-2)));
+  }
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('#run').hidden)goHome()});
+addEventListener('resize',()=>{if(cur&&cur.cv&&!$('#run').hidden)fit()});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+drawHome();
+</script>
+</body>
+</html>
