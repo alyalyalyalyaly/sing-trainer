@@ -36,6 +36,10 @@ button.link{border:0;background:none;color:var(--ac);padding:0 4px;min-height:44
 .ex span{color:var(--tx2);font-size:14px}
 .ex .st{margin-left:auto;font-size:14px;color:var(--tx2);white-space:nowrap}
 .ex .st.done{color:var(--ok);font-weight:700}
+.ex .st{text-align:right;line-height:1.35}
+.ex.fin .n{background:var(--ok);color:#fff}
+.sec{display:block;margin:18px 0 8px;color:var(--tx2);font-size:14px}
+#stage button{min-height:32px;font-size:14px}
 .back{margin:0 0 6px -4px}
 #say{font-size:20px;font-weight:700;min-height:64px;margin:14px 0 8px}
 .meter{position:relative;height:56px;border-radius:28px;background:var(--card);border:1px solid var(--line);margin:8px 0 4px;overflow:hidden}
@@ -69,12 +73,13 @@ canvas{display:block;width:100%;height:190px;border-radius:var(--r);background:v
 
 <section id="home">
   <h1>练唱</h1>
-  <p class="sub">每天 10 分钟，按顺序做完三个练习。</p>
+  <p class="sub">每天按顺序做完今日任务，大约 20 分钟。</p>
   <div class="card row"><div>我的音区：<b id="voice">未设置</b></div><button class="link" id="chg">更改</button></div>
-  <button class="ex" data-ex="slide"><div class="n">1</div><div><b>热身滑音</b><span>闭嘴哼「嗯」，从低滑到高再滑回来</span></div><div class="st" id="st-slide"></div></button>
-  <button class="ex" data-ex="match"><div class="n">2</div><div><b>单音对准</b><span>听一个音，唱出同一个音并稳住</span></div><div class="st" id="st-match"></div></button>
-  <button class="ex" data-ex="scale"><div class="n">3</div><div><b>音阶跟唱</b><span>哆来咪发嗦发咪来哆，一个一个跟</span></div><div class="st" id="st-scale"></div></button>
-  <button class="ex" data-ex="free"><div class="n">♪</div><div><b>自由看音高</b><span>随便唱，看自己在哪个音上</span></div></button>
+  <div class="row" style="margin:16px 2px 8px"><b id="thead" style="font-size:18px"></b><span id="streak" style="color:var(--tx2);font-size:14px"></span></div>
+  <div id="tasks"></div>
+  <p class="sub" id="stage"></p>
+  <span class="sec">其他练习</span>
+  <div id="all"></div>
   <div class="card">
     <b>最近 7 天</b>
     <table class="log" id="log"></table>
@@ -126,7 +131,8 @@ const letter=m=>LET[((Math.round(m)%12)+12)%12]+(Math.floor(Math.round(m)/12)-1)
 const solfa=m=>{const i=DEG.indexOf(((Math.round(m)-base)%12+12)%12);return i<0?'':NAME[i]};
 // distance to the target in cents, ignoring which octave the singer is in
 const cents=(m,t)=>(((m-t)*100+600)%1200+1200)%1200-600;
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtDay=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>fmtDay(new Date());
 
 /* ---------- audio ---------- */
 let ac,wave,analyser,buf,stream,onPitch=null,hist=[],voices=[];
@@ -177,9 +183,10 @@ function detect(b,sr){
 setInterval(()=>{
   if(!analyser||!onPitch)return;
   analyser.getFloatTimeDomainData(buf);
+  let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];
   const f=detect(buf,ac.sampleRate);hist.push(f?f2m(f):null);if(hist.length>5)hist.shift();
   const v=hist.filter(x=>x!=null).sort((a,b)=>a-b);
-  onPitch(v.length>=3?v[v.length>>1]:null,performance.now());
+  onPitch(v.length>=3?v[v.length>>1]:null,performance.now(),Math.sqrt(s/buf.length));
 },30);
 
 /* ---------- views ---------- */
@@ -201,16 +208,36 @@ function result(big,text){$('#res').innerHTML=`<div class="card"><div class="big
 
 function drawHome(){
   $('#voice').textContent=base==null?'未设置':(VOICE[base]||'自定')+'（哆 = '+letter(base)+'）';
-  const log=store.get('sing.log',{}),t=log[today()]||{};
-  const st=(k,txt)=>{const e=$('#st-'+k);e.textContent=t[k]==null?'':txt;e.classList.toggle('done',t[k]!=null)};
-  st('slide','今天 '+t.slide+' 个半音');st('match','今天 '+t.match+'/5');st('scale','今天 '+t.scale+'/9');
+  const log=store.get('sing.log',{}),t=log[today()]||{},n=t.n||{},st=stage(),list=TASKS[st];
+  const cnt=x=>list.filter(([k,c])=>((x.n||{})[k]||0)>=c).length,done=cnt(t);
+  const row=(k,i,c)=>{const got=c?Math.min(n[k]||0,c):0,ok=c&&got>=c;
+    return `<button class="ex${ok?' fin':''}" data-ex="${k}"><div class="n">${ok?'✓':i}</div><div><b>${EX[k].title}</b><span>${EX[k].short}</span></div>`
+      +`<div class="st${ok?' done':''}">${c?got+'/'+c+' '+UNIT[k]:''}${t[k]!=null?'<br>最好 '+FMT[k](t[k]):''}</div></button>`};
+  $('#thead').textContent=done===list.length?'今日任务　全部完成':`今日任务　${done}/${list.length}`;
+  const sk=streak();$('#streak').textContent=sk?`已连续 ${sk} 天`:'';
+  $('#tasks').innerHTML=list.map(([k,c],i)=>row(k,i+1,c)).join('');
+  const good=Object.values(log).filter(x=>x.scale>=8).length;
+  $('#stage').innerHTML=st===1?`基础阶段。音阶跟唱有 3 天达到 8/9，任务里会加入「音程跳跃」和「小星星」，目前 ${Math.min(good,3)}/3 天。<button class="link" data-stage="2">现在就加入</button>`
+    :'练歌阶段。<button class="link" data-stage="1">回到基础阶段</button>';
+  $('#all').innerHTML=Object.keys(EX).filter(k=>!list.some(x=>x[0]===k)).map(k=>row(k,'♪',0)).join('');
   const days=Object.keys(log).sort().slice(-7).reverse();
-  $('#log').innerHTML='<tr><th>日期</th><th>滑音</th><th>单音</th><th>音阶</th></tr>'+(days.length?days.map(d=>{const x=log[d];
-    return `<tr><td>${d.slice(5)}</td><td>${x.slide==null?'—':x.slide+' 半音'}</td><td>${x.match==null?'—':x.match+'/5'}</td><td>${x.scale==null?'—':x.scale+'/9'}</td></tr>`}).join('')
-    :'<tr><td colspan="4" style="text-align:center;color:var(--tx2)">还没有记录，从第 1 个练习开始</td></tr>');
+  $('#log').innerHTML='<tr><th>日期</th><th>任务</th><th>气息</th><th>单音</th><th>音阶</th></tr>'+(days.length?days.map(d=>{const x=log[d],c=(k)=>x[k]==null?'—':FMT[k](x[k]);
+    return `<tr><td>${d.slice(5)}</td><td>${x.all?'完成':cnt(x)+'/'+list.length}</td><td>${c('breath')}</td><td>${c('match')}</td><td>${c('scale')}</td></tr>`}).join('')
+    :'<tr><td colspan="5" style="text-align:center;color:var(--tx2)">还没有记录，从第 1 个任务开始</td></tr>');
 }
-function saveLog(k,v){const log=store.get('sing.log',{}),d=today();log[d]=log[d]||{};
-  if(log[d][k]==null||v>log[d][k])log[d][k]=v;store.set('sing.log',log)}
+// daily assignment per stage: [exercise, how many times]
+const TASKS={1:[['breath',3],['slide',2],['match',2],['hold',1],['scale',2]],
+  2:[['breath',2],['slide',2],['match',1],['hold',1],['scale',1],['jump',2],['song',2]]};
+const UNIT={breath:'次',slide:'遍',match:'轮',hold:'轮',scale:'轮',jump:'轮',song:'遍'};
+const FMT={breath:v=>v+' 秒',slide:v=>v+' 半音',match:v=>v+'/5',hold:v=>v+'/3',scale:v=>v+'/9',jump:v=>v+'/5',song:v=>v+'%'};
+function stage(){const o=store.get('sing.stage',null);if(o)return o;
+  return Object.values(store.get('sing.log',{})).filter(x=>x.scale>=8).length>=3?2:1}
+function streak(){const log=store.get('sing.log',{}),d=new Date();let n=0;
+  if(!(log[today()]||{}).all)d.setDate(d.getDate()-1);
+  while((log[fmtDay(d)]||{}).all){n++;d.setDate(d.getDate()-1)}return n}
+function saveLog(k,v){const log=store.get('sing.log',{}),d=today(),x=log[d]=log[d]||{};
+  if(x[k]==null||v>x[k])x[k]=v;x.n=x.n||{};x.n[k]=(x.n[k]||0)+1;
+  if(TASKS[stage()].every(([e,c])=>(x.n[e]||0)>=c))x.all=1;store.set('sing.log',log)}
 
 /* ---------- pitch trace ---------- */
 const cv=$('#cv');let g2;
@@ -231,8 +258,107 @@ function trace(pts,t0,span,lo,hi){
 }
 
 /* ---------- exercises ---------- */
+// the singer sings `notes` in tempo, one every `per` ms; returns a grade per note
+async function follow(id,notes,per){
+  const gs=[];
+  for(let i=0;i<notes.length;i++){
+    chip(i,'now');const cs=[];
+    await new Promise(res=>{const t0=performance.now();onPitch=(m,t)=>{
+      if(!alive(id)||t-t0>per){onPitch=null;return res()}
+      if(m==null)return setMeter(null);
+      const c=cents(m,notes[i]);setMeter(c);if(t-t0>per*.3)cs.push(c)}});
+    if(!alive(id))return null;
+    cs.sort((a,b)=>a-b);const med=cs.length>=4?cs[cs.length>>1]:null;
+    const g=med==null?'miss':Math.abs(med)<=TOL?'ok':med<0?'lo':'hi';chip(i,g);gs.push(g);
+  }
+  return gs;
+}
 const EX={
-slide:{title:'热身滑音',desc:'闭上嘴，小声哼「嗯——」。跟着提示从低慢慢滑到高，再滑回来。音量保持不变，脖子放松。',cv:1,demo:async()=>{await tone(base,3,base+12);await tone(base+12,3,base)},
+breath:{title:'气息练习',short:'吸一口气，发「嘶——」，越长越匀越好',desc:'用肚子吸气（肚子鼓起来，肩膀不动），然后咬住牙发「嘶——」，像轮胎慢慢漏气。尽量拉长，气流保持均匀，不要一开始就把气用完。',
+  async go(id){
+    say('先安静 1 秒…');const fl=[];
+    await new Promise(res=>{const t0=performance.now();onPitch=(m,t,r)=>{if(!alive(id)||t-t0>1000){onPitch=null;return res()}fl.push(r)}});
+    if(!alive(id))return;
+    const th=Math.max(.003,fl.reduce((a,b)=>a+b,0)/Math.max(1,fl.length)*2.5),lv=[];let t1=0,tEnd=0;
+    say('吸气，然后开始「嘶——」');
+    await new Promise(res=>{const t0=performance.now();let quiet=0,last=t0;onPitch=(m,t,r)=>{
+      if(!alive(id)||(!t1&&t-t0>10000)||(t1&&t-t1>90000)){onPitch=null;return res()}
+      if(!t1){if(r>th)t1=tEnd=t;last=t;return}
+      if(r>th){quiet=0;tEnd=t;lv.push(r)}else{quiet+=t-last;if(quiet>500){onPitch=null;return res()}}
+      last=t;say('保持…　'+((t-t1)/1000).toFixed(1)+' 秒')}});
+    if(!alive(id))return;say('');
+    const sec=t1?(tEnd-t1)/1000:0;
+    if(sec<2)return result('没听清','没有检测到持续的「嘶」声。离手机近一点，声音稍微大一点再试。');
+    const mean=lv.reduce((a,b)=>a+b,0)/lv.length,cv=Math.sqrt(lv.reduce((a,b)=>a+(b-mean)**2,0)/lv.length)/mean;
+    saveLog('breath',Math.round(sec));
+    result(sec.toFixed(1)+' 秒',(sec<10?'先以 10 秒为目标。开头别放太多气，省着用。':sec<20?'不错。下一个目标是 20 秒。':'很好，气息已经够用了，重点放在均匀上。')
+      +(cv>.45?' 这次气流有点忽大忽小，试着让声音从头到尾一样响。':' 气流比较均匀。'));
+  }},
+hold:{title:'长音稳住',short:'一个音唱 5 秒，尾巴不往下掉',desc:'听示范音，然后用「啊」唱同一个音并保持 5 秒。目标是从头到尾都停在绿色区域里，尾巴不往下掉。',meter:1,
+  async go(id){
+    const notes=[0,4,7].map(d=>base+d),avg=a=>a.reduce((x,y)=>x+y,0)/a.length;let ok=0;
+    chips(notes.map(solfa));
+    for(let i=0;i<notes.length;i++){
+      chip(i,'now');setMeter(null);say(`第 ${i+1}/3 个音：先听`);
+      await tone(notes[i],1.6);if(!alive(id))return;await sleep(200);
+      say('唱「啊」，保持 5 秒');
+      const cs=[];let t1=0;
+      await new Promise(res=>{const t0=performance.now();hist=[];onPitch=(m,t)=>{
+        if(!alive(id)||(!t1&&t-t0>6000)||(t1&&t-t1>5000)){onPitch=null;return res()}
+        if(m==null)return setMeter(null);
+        if(!t1)t1=t;const c=cents(m,notes[i]);cs.push({t:t-t1,c});setMeter(c);
+        say('保持…　'+Math.max(0,5-(t-t1)/1000).toFixed(1)+' 秒')}});
+      if(!alive(id))return;
+      let g,msg;
+      if(cs.length<100){g='miss';msg=cs.length?'中间断了，没有唱满 5 秒':'没听到声音'}
+      else{
+        const all=cs.map(x=>x.c).sort((a,b)=>a-b),med=all[all.length>>1];
+        const dr=avg(cs.filter(x=>x.t>3300).map(x=>x.c))-avg(cs.filter(x=>x.t<1700).map(x=>x.c));
+        if(dr<-25){g='lo';msg='尾巴往下掉了，后半段多给一点气'}
+        else if(dr>25){g='hi';msg='越唱越高了，放松一点'}
+        else if(med<-TOL){g='lo';msg='很稳，但整体偏低'}
+        else if(med>TOL){g='hi';msg='很稳，但整体偏高'}
+        else{g='ok';msg='又准又稳'}
+      }
+      chip(i,g);if(g==='ok')ok++;setMeter(null,msg);await sleep(1800);
+    }
+    saveLog('hold',ok);say('');setMeter(null);
+    result(ok+' / 3',ok===3?'三个长音都稳住了。':'长音掉下去多半是气不够了：唱之前吸足气，后半段肚子继续慢慢往里收。');
+  }},
+jump:{title:'音程跳跃',short:'连唱两个音，练落点准不准',desc:'每次先听两个音，然后跟着提示把这两个音连着唱出来，每个音大约 1 秒。练的是从一个音跳到另一个音时，落点准不准。',meter:1,
+  async go(id){
+    const pairs=[[0,4],[0,7],[4,7],[7,0],[4,0]];let ok=0;
+    for(let p=0;p<pairs.length;p++){
+      const notes=pairs[p].map(d=>base+d);chips(notes.map(solfa));setMeter(null);
+      say(`第 ${p+1}/5 组：先听`);
+      for(const n of notes){await tone(n,.9);if(!alive(id))return}
+      await sleep(500);if(!alive(id))return;say('你唱');hist=[];
+      const gs=await follow(id,notes,1300);if(!gs)return;
+      const up=notes[1]>notes[0],good=gs.every(g=>g==='ok');if(good)ok++;
+      setMeter(null,good?'两个音都准':gs[0]!=='ok'?'第一个音没对准':gs[1]==='miss'?'第二个音没听到'
+        :(gs[1]==='lo')===up?'第二个音跳得不够远':'第二个音跳过头了');
+      await sleep(1600);if(!alive(id))return;
+    }
+    saveLog('jump',ok);say('');setMeter(null);
+    result(ok+' / 5',ok>=4?'跳得很准。':'跳之前先在心里把第二个音「唱」一遍，再出声。');
+  }},
+song:{title:'小星星',short:'第一首歌：一句一句跟唱',desc:'每一句先听示范，再跟着提示用「啦」唱出来，速度和示范一样。唱完会告诉你准了多少个音。',meter:1,
+  async go(id){
+    const A=[0,0,7,7,9,9,7],B=[5,5,4,4,2,2,0],C=[7,7,5,5,4,4,2],ph=[A,B,C,C,A,B];let ok=0;
+    for(let p=0;p<ph.length;p++){
+      const notes=ph[p].map(d=>base+d);chips(notes.map(solfa));setMeter(null);
+      say(`第 ${p+1}/6 句：先听`);
+      for(const n of notes){await tone(n,.66);if(!alive(id))return}
+      await sleep(600);if(!alive(id))return;say('你唱「啦」');hist=[];
+      const gs=await follow(id,notes,700);if(!gs)return;
+      const k=gs.filter(g=>g==='ok').length;ok+=k;
+      setMeter(null,`这一句准了 ${k}/7`);await sleep(1400);if(!alive(id))return;
+    }
+    const pct=Math.round(ok/42*100);saveLog('song',pct);say('');setMeter(null);
+    result(pct+'%',`42 个音里准了 ${ok} 个。`+(pct>=85?'这首歌你已经能唱准了，可以去试一首自己喜欢的慢歌。'
+      :pct>=60?'大部分是准的。没变绿的那几句，回到「音程跳跃」练一练再来。':'先不急，继续把音阶和单音练稳，过几天再来唱会容易很多。'));
+  }},
+slide:{title:'热身滑音',short:'闭嘴哼「嗯」，从低滑到高再滑回来',desc:'闭上嘴，小声哼「嗯——」。跟着提示从低慢慢滑到高，再滑回来。音量保持不变，脖子放松。',cv:1,demo:async()=>{await tone(base,3,base+12);await tone(base+12,3,base)},
   async go(id){
     const dur=12000,pts=[],t0=performance.now(),lo=base-8,hi=base+22;
     await new Promise(res=>{onPitch=(m,t)=>{
@@ -249,7 +375,7 @@ slide:{title:'热身滑音',desc:'闭上嘴，小声哼「嗯——」。跟着�
       :span<7?'已经滑起来了。下次再往上多滑一点，滑到快要发紧的地方再回头。'
       :'很好，滑过了半个八度以上。保持小声、放松，每天做两三遍。');
   }},
-match:{title:'单音对准',desc:'先听示范音，声音停了以后用「啊」唱出同一个音。圆点进到中间的绿色区域并稳住 1 秒，就算对准。',meter:1,
+match:{title:'单音对准',short:'听一个音，唱出同一个音并稳住',desc:'先听示范音，声音停了以后用「啊」唱出同一个音。圆点进到中间的绿色区域并稳住 1 秒，就算对准。',meter:1,
   async go(id){
     const notes=[0,2,4,5,7].sort(()=>Math.random()-.5).map(d=>base+d);let ok=0;
     chips(notes.map(solfa));
@@ -276,7 +402,7 @@ match:{title:'单音对准',desc:'先听示范音，声音停了以后用「啊�
       :ok>=3?'不错。橙色的音是偏了的，再来一轮，开口前先在心里默唱一遍。'
       :'刚开始都这样。先别急着唱，示范音响的时候认真听，再像滑音那样慢慢滑过去找它。');
   }},
-scale:{title:'音阶跟唱',desc:'先完整听一遍音阶。然后每个音响一次，停了以后你唱一次，唱「啊」或者唱名都可以。',meter:1,
+scale:{title:'音阶跟唱',short:'哆来咪发嗦发咪来哆，一个一个跟',desc:'先完整听一遍音阶。然后每个音响一次，停了以后你唱一次，唱「啊」或者唱名都可以。',meter:1,
   demo:async()=>{for(const d of [0,2,4,5,7,5,4,2,0])await tone(base+d,.7)},
   async go(id){
     const notes=[0,2,4,5,7,5,4,2,0].map(d=>base+d);let ok=0;
@@ -305,7 +431,7 @@ scale:{title:'音阶跟唱',desc:'先完整听一遍音阶。然后每个音响�
       :ok>=5?'大部分对了。绿色是准的，橙色是偏高或偏低的，红色是没听到声音。把没变绿的那几个音单独多练几次。'
       :'没关系，先回到「单音对准」把每个音练稳，再来唱音阶。');
   }},
-free:{title:'自由看音高',desc:'随便哼或者唱，这里会显示你现在在哪个音上。下面的按钮可以播放参考音。',meter:1,cv:1,refs:1,
+free:{title:'自由看音高',short:'随便唱，看自己在哪个音上',desc:'随便哼或者唱，这里会显示你现在在哪个音上。下面的按钮可以播放参考音。',meter:1,cv:1,refs:1,
   async go(id){
     const pts=[],span=6000;say('开始唱吧');
     await new Promise(res=>{onPitch=(m,t)=>{
@@ -348,6 +474,7 @@ document.addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;
   if(b.dataset.ex)return open(b.dataset.ex);
   if(b.dataset.base)return setBase(+b.dataset.base);
+  if(b.dataset.stage){store.set('sing.stage',+b.dataset.stage);return drawHome()}
   if(b.dataset.try){await ensureAudio();silence();const m=+b.dataset.try;for(const d of [0,2,4,5,7])await tone(m+d,.45);return}
   if(b.dataset.ref){await ensureAudio();return tone(+b.dataset.ref,1.2)}
   if(b.id==='chg'){pending=null;return show('setup')}
