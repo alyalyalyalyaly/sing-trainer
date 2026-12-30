@@ -66,6 +66,8 @@ canvas{display:block;width:100%;height:190px;border-radius:var(--r);background:v
 .log th,.log td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--line)}
 .log th{color:var(--tx2);font-weight:400;font-size:13px}.log td:first-child,.log th:first-child{text-align:left}
 #code{flex:1;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit;font-size:18px;padding:0 12px;text-transform:uppercase}
+#tok{flex:1;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit;padding:0 12px}
+#assign{border:1px solid var(--ac);border-radius:12px;padding:10px 12px;margin:0 0 12px}
 #rep{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:8px}
 #codeerr{color:var(--miss);font-size:14px;margin:6px 0 0;min-height:0}
 .tips{color:var(--tx2);font-size:14px;padding-left:1.2em;margin:8px 0 0}
@@ -84,9 +86,12 @@ canvas{display:block;width:100%;height:190px;border-radius:var(--r);background:v
   <div class="card">
     <b>老师任务</b>
     <p class="desc" style="margin:2px 0 10px">填入老师给的任务码，录完以后把报告复制回去，老师会告诉你问题出在哪。</p>
+    <div id="assign" hidden></div>
     <div class="row"><input id="code" placeholder="任务码，例如 F5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="20"><button class="pri" id="coach">开始</button></div>
     <p id="codeerr"></p>
-    <button class="link" id="last" hidden>复制上一次的报告</button>
+    <p class="desc" id="syncst" style="margin:8px 0 0;font-size:13px"></p>
+    <div class="row" id="tokrow" hidden style="margin-top:6px"><input id="tok" type="password" placeholder="粘贴连接令牌" autocomplete="off"><button id="toksave">连接</button></div>
+    <div class="row"><button class="link" id="last" hidden>复制上一次的报告</button><span id="archn" style="color:var(--tx2);font-size:13px"></span></div>
   </div>
   <span class="sec">其他练习</span>
   <div id="all"></div>
@@ -203,7 +208,7 @@ setInterval(()=>{
 let run=0,cur=null;
 const alive=id=>id===run;
 function show(id){for(const s of ['home','setup','run'])$('#'+s).hidden=s!==id;scrollTo(0,0)}
-function goHome(){run++;onPitch=null;silence();coachStop();stopMic();cur=null;drawHome();show('home')}
+function goHome(){run++;onPitch=null;silence();stopMic();cur=null;drawHome();show('home')}
 const say=t=>{$('#say').textContent=t};
 function setMeter(c,label){
   const d=$('#dot');
@@ -230,7 +235,8 @@ function drawHome(){
   $('#stage').innerHTML=st===1?`基础阶段。音阶跟唱有 3 天达到 8/9，任务里会加入「音程跳跃」和「小星星」，目前 ${Math.min(good,3)}/3 天。<button class="link" data-stage="2">现在就加入</button>`
     :'练歌阶段。<button class="link" data-stage="1">回到基础阶段</button>';
   $('#all').innerHTML=Object.keys(EX).filter(k=>!EX[k].hide&&!list.some(x=>x[0]===k)).map(k=>row(k,'♪',0)).join('');
-  $("#code").value=store.get("sing.code","");$("#codeerr").textContent="";$("#last").hidden=!store.get("sing.report",null);
+  $("#code").value=store.get("sing.code","");$("#codeerr").textContent="";$("#last").hidden=!store.get("sing.report",null);{const n=store.get("sing.arch",[]).length;$("#archn").textContent=n?"已归档 "+n+" 次任务":""}
+  syncHome();
   const days=Object.keys(log).sort().slice(-7).reverse();
   $('#log').innerHTML='<tr><th>日期</th><th>任务</th><th>气息</th><th>单音</th><th>音阶</th></tr>'+(days.length?days.map(d=>{const x=log[d],c=(k)=>x[k]==null?'—':FMT[k](x[k]);
     return `<tr><td>${d.slice(5)}</td><td>${x.all?'完成':cnt(x)+'/'+list.length}</td><td>${c('breath')}</td><td>${c('match')}</td><td>${c('scale')}</td></tr>`}).join('')
@@ -457,15 +463,13 @@ free:{title:'自由看音高',short:'随便唱，看自己在哪个音上',desc:
 /* ---------- coach task: the teacher gives a code, the app records and writes a report ---------- */
 // codes: F5 = hum any note 5 s (3 takes) · S = slide · H135 = hear then hold each 5 s · M135 = hear then sing each 3 s · Q1155665 = hear the phrase, sing it in tempo
 const CODE=/^(S|F\d{0,2}|[HMQ][1-8]{1,16})$/,normCode=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-let coachCode='',mrec=null,audioUrl=null;
+let coachCode='';
 function parseCode(s){let m;
   if(s==='S')return{type:'F',sec:10,takes:1,slide:1};
   if(m=s.match(/^F(\d{0,2})$/))return{type:'F',sec:Math.max(3,Math.min(15,+m[1]||5)),takes:3};
   m=s.match(/^([HMQ])(.+)$/);return{type:m[1],notes:[...m[2]].map(d=>base+(d==='8'?12:DEG[d-1]))}}
 const coachDesc=T=>T.slide?'闭嘴哼「嗯」，10 秒内从低慢慢滑到高，再滑回来。':T.type==='F'?`用最舒服的音高哼「嗯——」，保持 ${T.sec} 秒，一共录 ${T.takes} 次。哪个音都可以，只看稳不稳。`
   :T.type==='H'?'每个音先听示范，然后唱「啊」并保持 5 秒。':T.type==='M'?'每个音先听示范，声音停了以后唱「啊」，每个音录 3 秒。':'先听完整的一句，然后跟着提示按同样的速度唱出来。';
-function coachStop(){if(mrec&&mrec.state!=='inactive'){mrec.onstop=null;try{mrec.stop()}catch(e){}}mrec=null;
-  if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
 // record one stretch; with `wait` the clock starts when the voice starts
 async function rec(id,ms,target,wait){
   const out=[],pts=[],t0=performance.now();let t1=wait?0:t0;hist=[];
@@ -517,8 +521,7 @@ function reportLine(i,g,T){
     +`漂移 ${r(a.drift)}，抖动 ${r(a.wob)}，范围 ${r(a.lo)}~${r(a.hi)}，有声 ${r(a.voiced*100)}%，响度变化 ${a.lcv.toFixed(2)}\n   ${a.bins.join(' ')}`}
 EX.coach={title:'老师任务',short:'',desc:'',hide:1,meter:1,cv:1,
   async go(id){
-    const T=parseCode(coachCode),segs=[];coachStop();
-    if(window.MediaRecorder&&stream){try{const ch=[];mrec=new MediaRecorder(stream);mrec.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};mrec.chunks=ch;mrec.start()}catch(e){mrec=null}}
+    const T=parseCode(coachCode),segs=[];
     if(T.type==='F'){
       for(let i=0;i<T.takes;i++){
         say(T.slide?'闭嘴哼「嗯」，从低滑到高再滑回来':`第 ${i+1}/${T.takes} 次：哼「嗯——」`);
@@ -543,20 +546,56 @@ EX.coach={title:'老师任务',short:'',desc:'',hide:1,meter:1,cv:1,
         await sleep(900);if(!alive(id))return;
       }
     }
-    const blob=await new Promise(res=>{const m=mrec;if(!m||m.state==='inactive')return res(null);
-      m.onstop=()=>res(m.chunks.length?new Blob(m.chunks,{type:m.mimeType}):null);m.stop()});
-    mrec=null;if(!alive(id))return;
     onPitch=null;stopMic();say('');setMeter(null);
-    if(blob)audioUrl=URL.createObjectURL(blob);
     const d=new Date(),rep=`【练唱报告】码 ${coachCode}｜哆=${letter(base)}｜${fmtDay(d).slice(5)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}\n`
       +segs.map((g,i)=>reportLine(i,g,T)).join('\n');
     store.set('sing.report',rep);
+    // archive: a few numbers per note, no trace; the full report above is only kept until the next task
+    const R=Math.round,ar=store.get('sing.arch',[]);
+    ar.push({d:fmtDay(d),c:coachCode,b:base,s:segs.map(g=>g.a?[g.target,g.a.settle==null?-1:R(g.a.settle/100),R(g.target!=null?g.a.med:(g.a.own-base)*100),R(g.a.drift),R(g.a.wob),R(g.a.voiced*100)]:[g.target])});
+    store.set('sing.arch',ar.slice(-300));
+    if(taskId)store.set('sing.doneId',taskId);
+    let sent=null;
+    if(tok()){const p=x=>String(x).padStart(2,'0'),q=store.get('sing.outbox',[]);
+      q.push({n:fmtDay(d).replace(/-/g,'')+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())+'-'+coachCode+'.txt',t:(taskId?'任务 '+taskId+'\n':'')+rep});
+      store.set('sing.outbox',q.slice(-20));say('正在发给老师…');sent=await flush();if(!alive(id))return;say('')}
     result('录完了','<ol style="padding-left:1.3em;margin:6px 0 12px">'+segs.map(g=>`<li>${g.target!=null?solfa(g.target)+'：':''}${verdict(g.a,T,g.target!=null)}</li>`).join('')+'</ol>'
-      +(audioUrl?`<p class="desc" style="margin:0 0 4px">听听自己刚才唱的：</p><audio controls src="${audioUrl}" style="width:100%"></audio>`:'')
-      +'<p class="desc" style="margin:12px 0 4px">把下面的报告复制给老师：</p><textarea id="rep" readonly rows="5"></textarea>'
-      +'<button class="pri" id="copy" style="width:100%;margin-top:8px">复制报告</button>');
-    $('#rep').value=rep;
+      +(sent?'<p style="margin:0;color:var(--ok);font-weight:700">已发给老师 ✓</p><p class="desc" style="margin:2px 0 0">回到聊天里告诉老师一声就行。</p>'
+        :'<p class="desc" style="margin:12px 0 4px">'+(sent===false?'没发出去，联网后会自动重发。也可以先复制给老师：':'把下面的报告复制给老师：')+'</p><textarea id="rep" readonly rows="5"></textarea>'
+        +'<button class="pri" id="copy" style="width:100%;margin-top:8px">复制报告</button>'));
+    if($('#rep'))$('#rep').value=rep;
   }};
+/* ---------- link to the teacher: a private data repo, reached with a token that is kept only on this phone ---------- */
+const REPO='https://api.github.com/repos/alyalyalyalyaly/sing-data';
+const tok=()=>store.get('sing.tok',null);let taskId='';
+const gh=(path,o={})=>fetch(REPO+path,{method:o.method||'GET',body:o.body,cache:'no-store',
+  headers:{Authorization:'Bearer '+tok(),Accept:o.raw?'application/vnd.github.raw+json':'application/vnd.github+json'}});
+const b64=s=>btoa(unescape(encodeURIComponent(s)));
+// send the reports that are waiting; true when nothing is left
+async function flush(){
+  if(!tok())return false;
+  for(const f of store.get('sing.outbox',[])){let r;
+    try{r=await gh('/contents/inbox/'+f.n,{method:'PUT',body:JSON.stringify({message:'task '+f.n,content:b64(f.t)})})}catch(e){return false}
+    if(!r.ok&&r.status!==422)return false; // 422: this file is already there
+    store.set('sing.outbox',store.get('sing.outbox',[]).filter(x=>x.n!==f.n))}
+  return true}
+async function syncHome(){
+  const st=$('#syncst'),as=$('#assign'),off=' <button class="link" id="tokdel">断开</button>';
+  if(!tok()){as.hidden=true;st.innerHTML='还没有连接老师，做完任务需要手动复制报告。<button class="link" id="tokshow">连接</button>';return}
+  st.innerHTML='已连接老师'+off;
+  await flush();let t=null;
+  try{const r=await gh('/contents/task.json',{raw:1});
+    if(r.status===401){st.innerHTML='令牌失效了。<button class="link" id="tokshow">重新连接</button>';return}
+    if(r.ok)t=await r.json()}catch(e){}
+  if(!tok())return;
+  const left=store.get('sing.outbox',[]).length;
+  st.innerHTML=(left?`已连接老师，有 ${left} 份报告还没发出去，联网后会自动重发`:'已连接老师')+off;
+  const code=t&&normCode(t.code);
+  if(!code||!CODE.test(code)){as.hidden=true;return}
+  const done=t.id&&store.get('sing.doneId',null)===t.id;
+  as.hidden=false;as.dataset.code=code;as.dataset.id=t.id||'';
+  as.innerHTML=`<b>${done?'这个任务已完成，等老师看':'老师布置了新任务'}</b><p class="desc" style="margin:2px 0 8px"></p>`+(done?'':`<button class="pri" id="take" style="width:100%">开始：${code}</button>`);
+  as.querySelector('p').textContent=t.note||''}
 
 async function open(k){
   if(base==null){pending=k;return show('setup')}
@@ -594,7 +633,15 @@ document.addEventListener('click',async ev=>{
   if(b.dataset.ref){await ensureAudio();return tone(+b.dataset.ref,1.2)}
   if(b.id==='coach'){const s=normCode($('#code').value);
     if(!CODE.test(s)){$('#codeerr').textContent=s?'这个任务码不对，检查一下有没有打错。':'先填任务码。';return}
-    coachCode=s;store.set('sing.code',s);return open('coach')}
+    coachCode=s;taskId='';store.set('sing.code',s);return open('coach')}
+  if(b.id==='take'){const a=$('#assign');coachCode=a.dataset.code;taskId=a.dataset.id;return open('coach')}
+  if(b.id==='tokshow'){$('#tokrow').hidden=false;return $('#tok').focus()}
+  if(b.id==='tokdel'){localStorage.removeItem('sing.tok');return syncHome()}
+  if(b.id==='toksave'){const v=$('#tok').value.trim();if(!v)return;store.set('sing.tok',v);b.textContent='连接中…';let ok=false;
+    try{ok=(await gh('')).ok}catch(e){}
+    b.textContent='连接';$('#tok').value='';
+    if(!ok){localStorage.removeItem('sing.tok');$('#codeerr').textContent='连接不上：令牌不对，或者它没有这个数据仓库的权限。';return}
+    $('#codeerr').textContent='';$('#tokrow').hidden=true;return syncHome()}
   if(b.id==='copy'||b.id==='last'){const t=b.id==='copy'?$('#rep').value:store.get('sing.report',''),done=()=>{const o=b.textContent;b.textContent='已复制';setTimeout(()=>{b.textContent=o},1500)};
     try{await navigator.clipboard.writeText(t);done()}catch(e){const a=$('#rep');if(a){a.focus();a.select();try{document.execCommand('copy');done()}catch(_){}}}
     return}
