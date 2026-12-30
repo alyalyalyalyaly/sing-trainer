@@ -65,6 +65,9 @@ canvas{display:block;width:100%;height:190px;border-radius:var(--r);background:v
 .log{width:100%;border-collapse:collapse;font-size:15px}
 .log th,.log td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--line)}
 .log th{color:var(--tx2);font-weight:400;font-size:13px}.log td:first-child,.log th:first-child{text-align:left}
+#code{flex:1;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font:inherit;font-size:18px;padding:0 12px;text-transform:uppercase}
+#rep{width:100%;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--tx);font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:8px}
+#codeerr{color:var(--miss);font-size:14px;margin:6px 0 0;min-height:0}
 .tips{color:var(--tx2);font-size:14px;padding-left:1.2em;margin:8px 0 0}
 </style>
 </head>
@@ -78,6 +81,13 @@ canvas{display:block;width:100%;height:190px;border-radius:var(--r);background:v
   <div class="row" style="margin:16px 2px 8px"><b id="thead" style="font-size:18px"></b><span id="streak" style="color:var(--tx2);font-size:14px"></span></div>
   <div id="tasks"></div>
   <p class="sub" id="stage"></p>
+  <div class="card">
+    <b>老师任务</b>
+    <p class="desc" style="margin:2px 0 10px">填入老师给的任务码，录完以后把报告复制回去，老师会告诉你问题出在哪。</p>
+    <div class="row"><input id="code" placeholder="任务码，例如 F5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="20"><button class="pri" id="coach">开始</button></div>
+    <p id="codeerr"></p>
+    <button class="link" id="last" hidden>复制上一次的报告</button>
+  </div>
   <span class="sec">其他练习</span>
   <div id="all"></div>
   <div class="card">
@@ -193,7 +203,7 @@ setInterval(()=>{
 let run=0,cur=null;
 const alive=id=>id===run;
 function show(id){for(const s of ['home','setup','run'])$('#'+s).hidden=s!==id;scrollTo(0,0)}
-function goHome(){run++;onPitch=null;silence();stopMic();cur=null;drawHome();show('home')}
+function goHome(){run++;onPitch=null;silence();coachStop();stopMic();cur=null;drawHome();show('home')}
 const say=t=>{$('#say').textContent=t};
 function setMeter(c,label){
   const d=$('#dot');
@@ -219,7 +229,8 @@ function drawHome(){
   const good=Object.values(log).filter(x=>x.scale>=8).length;
   $('#stage').innerHTML=st===1?`基础阶段。音阶跟唱有 3 天达到 8/9，任务里会加入「音程跳跃」和「小星星」，目前 ${Math.min(good,3)}/3 天。<button class="link" data-stage="2">现在就加入</button>`
     :'练歌阶段。<button class="link" data-stage="1">回到基础阶段</button>';
-  $('#all').innerHTML=Object.keys(EX).filter(k=>!list.some(x=>x[0]===k)).map(k=>row(k,'♪',0)).join('');
+  $('#all').innerHTML=Object.keys(EX).filter(k=>!EX[k].hide&&!list.some(x=>x[0]===k)).map(k=>row(k,'♪',0)).join('');
+  $("#code").value=store.get("sing.code","");$("#codeerr").textContent="";$("#last").hidden=!store.get("sing.report",null);
   const days=Object.keys(log).sort().slice(-7).reverse();
   $('#log').innerHTML='<tr><th>日期</th><th>任务</th><th>气息</th><th>单音</th><th>音阶</th></tr>'+(days.length?days.map(d=>{const x=log[d],c=(k)=>x[k]==null?'—':FMT[k](x[k]);
     return `<tr><td>${d.slice(5)}</td><td>${x.all?'完成':cnt(x)+'/'+list.length}</td><td>${c('breath')}</td><td>${c('match')}</td><td>${c('scale')}</td></tr>`}).join('')
@@ -443,13 +454,117 @@ free:{title:'自由看音高',short:'随便唱，看自己在哪个音上',desc:
     }});
   }}
 };
+/* ---------- coach task: the teacher gives a code, the app records and writes a report ---------- */
+// codes: F5 = hum any note 5 s (3 takes) · S = slide · H135 = hear then hold each 5 s · M135 = hear then sing each 3 s · Q1155665 = hear the phrase, sing it in tempo
+const CODE=/^(S|F\d{0,2}|[HMQ][1-8]{1,16})$/,normCode=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+let coachCode='',mrec=null,audioUrl=null;
+function parseCode(s){let m;
+  if(s==='S')return{type:'F',sec:10,takes:1,slide:1};
+  if(m=s.match(/^F(\d{0,2})$/))return{type:'F',sec:Math.max(3,Math.min(15,+m[1]||5)),takes:3};
+  m=s.match(/^([HMQ])(.+)$/);return{type:m[1],notes:[...m[2]].map(d=>base+(d==='8'?12:DEG[d-1]))}}
+const coachDesc=T=>T.slide?'闭嘴哼「嗯」，10 秒内从低慢慢滑到高，再滑回来。':T.type==='F'?`用最舒服的音高哼「嗯——」，保持 ${T.sec} 秒，一共录 ${T.takes} 次。哪个音都可以，只看稳不稳。`
+  :T.type==='H'?'每个音先听示范，然后唱「啊」并保持 5 秒。':T.type==='M'?'每个音先听示范，声音停了以后唱「啊」，每个音录 3 秒。':'先听完整的一句，然后跟着提示按同样的速度唱出来。';
+function coachStop(){if(mrec&&mrec.state!=='inactive'){mrec.onstop=null;try{mrec.stop()}catch(e){}}mrec=null;
+  if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null}}
+// record one stretch; with `wait` the clock starts when the voice starts
+async function rec(id,ms,target,wait){
+  const out=[],pts=[],t0=performance.now();let t1=wait?0:t0;hist=[];
+  await new Promise(res=>{onPitch=(m,t,r)=>{
+    if(!alive(id)||(!t1&&t-t0>6000)||(t1&&t-t1>ms)){onPitch=null;return res()}
+    if(!t1){if(m==null)return;t1=t}
+    out.push({t:t-t1,m,r});pts.push({t,m});trace(pts,t1,ms,base-8,base+22);
+    if(target!=null)m==null?setMeter(null):setMeter(cents(m,target));
+    if(wait)say('保持…　'+Math.max(0,(ms-(t-t1))/1000).toFixed(1)+' 秒')}});
+  return alive(id)?{s:out,delay:wait&&t1?Math.round(t1-t0):null}:null}
+const med=a=>{const b=[...a].sort((x,y)=>x-y);return b.length?b[b.length>>1]:null},mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+function analyse(s,target){
+  const v=s.filter(x=>x.m!=null);if(v.length<10)return null;
+  const own=med(v.map(x=>x.m)),ref=target!=null?target:own,oct=target!=null?Math.round((own-target)/12):0;
+  const c=v.map(x=>({t:x.t,c:(x.m-ref-oct*12)*100,r:x.r})),end=c[c.length-1].t;
+  const fin=med(c.slice(Math.floor(c.length*.4)).map(x=>x.c));
+  // settled = first moment the pitch stays within half a semitone of where it ends up for 0.3 s
+  let si=-1;
+  for(let i=0;i<c.length&&si<0&&c[i].t<=end-300;i++){let ok=true;
+    for(let j=i;j<c.length&&c[j].t-c[i].t<=300;j++)if(Math.abs(c[j].c-fin)>50){ok=false;break}
+    if(ok)si=i}
+  const st=c.slice(si<0?0:si),a=st[0].t,span=st[st.length-1].t-a;
+  const drift=span>900?mean(st.filter(x=>x.t>a+span*2/3).map(x=>x.c))-mean(st.filter(x=>x.t<a+span/3).map(x=>x.c)):0;
+  const mt=mean(st.map(x=>x.t)),mc=mean(st.map(x=>x.c));let sxy=0,sxx=0;
+  for(const x of st){sxy+=(x.t-mt)*(x.c-mc);sxx+=(x.t-mt)**2}
+  const k=sxx?sxy/sxx:0,wob=Math.sqrt(mean(st.map(x=>(x.c-mc-k*(x.t-mt))**2)));
+  const rs=v.map(x=>x.r),mr=mean(rs),all=c.map(x=>x.c).sort((x,y)=>x-y),bins=[];
+  for(let b=0;b*150<=s[s.length-1].t;b++){const q=c.filter(x=>x.t>=b*150&&x.t<b*150+150).map(x=>x.c);bins.push(q.length?Math.round(med(q)):'x')}
+  return{onset:v[0].t,settle:si<0?null:c[si].t-c[0].t,med:med(st.map(x=>x.c)),oct,drift,wob,own,
+    voiced:v.length/s.filter(x=>x.t>=v[0].t).length,lcv:mr?Math.sqrt(mean(rs.map(x=>(x-mr)**2)))/mr:0,
+    lo:all[Math.floor(all.length*.05)],hi:all[Math.floor(all.length*.95)],bins}}
+function verdict(a,T,hasTarget){
+  if(!a)return'没听到声音';
+  if(T.slide)return`滑过了 ${((a.hi-a.lo)/100).toFixed(1)} 个半音`;
+  const o=[];
+  if(a.settle==null)o.push('一直在滑，没有停在一个音上');else if(a.settle>1000&&T.type!=='Q')o.push(`找音用了 ${(a.settle/1000).toFixed(1)} 秒`);
+  if(hasTarget&&a.settle!=null&&Math.abs(a.med)>TOL)o.push(a.med<0?`偏低 ${Math.round(-a.med)} 音分`:`偏高 ${Math.round(a.med)} 音分`);
+  if(a.drift<-25)o.push('后半段往下掉');else if(a.drift>25)o.push('越唱越高');
+  if(a.wob>25)o.push('音在抖');
+  if(a.voiced<.85)o.push('中间断过');
+  return o.length?o.join('，'):hasTarget?'又准又稳':'很稳'}
+function reportLine(i,g,T){
+  const a=g.a,name=g.target!=null?`${solfa(g.target)}(${letter(g.target)})`:'自选音';
+  if(!a)return`${i+1} ${name}：没听到声音`;
+  const r=Math.round,own=r(a.own);
+  return`${i+1} ${name}：`+(g.delay!=null?`开口等了 ${(g.delay/1000).toFixed(1)}s，`:`起声 ${(a.onset/1000).toFixed(1)}s，`)
+    +`找音 ${a.settle==null?'未稳':(a.settle/1000).toFixed(1)+'s'}，`
+    +(g.target!=null?`偏 ${r(a.med)}，八度 ${a.oct}，`:`落在 ${letter(own)}${(a.own-own)*100>=0?'+':''}${r((a.own-own)*100)}，`)
+    +`漂移 ${r(a.drift)}，抖动 ${r(a.wob)}，范围 ${r(a.lo)}~${r(a.hi)}，有声 ${r(a.voiced*100)}%，响度变化 ${a.lcv.toFixed(2)}\n   ${a.bins.join(' ')}`}
+EX.coach={title:'老师任务',short:'',desc:'',hide:1,meter:1,cv:1,
+  async go(id){
+    const T=parseCode(coachCode),segs=[];coachStop();
+    if(window.MediaRecorder&&stream){try{const ch=[];mrec=new MediaRecorder(stream);mrec.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};mrec.chunks=ch;mrec.start()}catch(e){mrec=null}}
+    if(T.type==='F'){
+      for(let i=0;i<T.takes;i++){
+        say(T.slide?'闭嘴哼「嗯」，从低滑到高再滑回来':`第 ${i+1}/${T.takes} 次：哼「嗯——」`);
+        const r=await rec(id,T.sec*1000,null,true);if(!r)return;
+        segs.push({target:null,delay:r.delay,a:analyse(r.s,null)});
+        if(i<T.takes-1){say('休息一下，换口气');await sleep(1800);if(!alive(id))return}
+      }
+    }else{
+      const grade=(i,a)=>chip(i,!a?'miss':Math.abs(a.med)<=TOL?'ok':a.med<0?'lo':'hi');
+      chips(T.notes.map(solfa));
+      if(T.type==='Q'){
+        say('先听');for(const n of T.notes){await tone(n,.7);if(!alive(id))return}
+        await sleep(600);if(!alive(id))return;say('你唱');
+        for(let i=0;i<T.notes.length;i++){chip(i,'now');const r=await rec(id,800,T.notes[i],false);if(!r)return;
+          const a=analyse(r.s,T.notes[i]);segs.push({target:T.notes[i],delay:null,a});grade(i,a)}
+      }else for(let i=0;i<T.notes.length;i++){
+        const n=T.notes[i],H=T.type==='H';chip(i,'now');setMeter(null);say(`第 ${i+1}/${T.notes.length} 个音：先听`);
+        await tone(n,1.6);if(!alive(id))return;await sleep(200);
+        say(H?'唱「啊」，保持 5 秒':'唱「啊」');
+        const r=await rec(id,H?5000:3000,n,H);if(!r)return;
+        const a=analyse(r.s,n);segs.push({target:n,delay:r.delay,a});grade(i,a);setMeter(null,verdict(a,T,true));
+        await sleep(900);if(!alive(id))return;
+      }
+    }
+    const blob=await new Promise(res=>{const m=mrec;if(!m||m.state==='inactive')return res(null);
+      m.onstop=()=>res(m.chunks.length?new Blob(m.chunks,{type:m.mimeType}):null);m.stop()});
+    mrec=null;if(!alive(id))return;
+    onPitch=null;stopMic();say('');setMeter(null);
+    if(blob)audioUrl=URL.createObjectURL(blob);
+    const d=new Date(),rep=`【练唱报告】码 ${coachCode}｜哆=${letter(base)}｜${fmtDay(d).slice(5)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}\n`
+      +segs.map((g,i)=>reportLine(i,g,T)).join('\n');
+    store.set('sing.report',rep);
+    result('录完了','<ol style="padding-left:1.3em;margin:6px 0 12px">'+segs.map(g=>`<li>${g.target!=null?solfa(g.target)+'：':''}${verdict(g.a,T,g.target!=null)}</li>`).join('')+'</ol>'
+      +(audioUrl?`<p class="desc" style="margin:0 0 4px">听听自己刚才唱的：</p><audio controls src="${audioUrl}" style="width:100%"></audio>`:'')
+      +'<p class="desc" style="margin:12px 0 4px">把下面的报告复制给老师：</p><textarea id="rep" readonly rows="5"></textarea>'
+      +'<button class="pri" id="copy" style="width:100%;margin-top:8px">复制报告</button>');
+    $('#rep').value=rep;
+  }};
 
 async function open(k){
   if(base==null){pending=k;return show('setup')}
   run++;cur=EX[k];const e=cur;
-  $('#rt').textContent=e.title;$('#rd').textContent=e.desc;
+  const T=k==='coach'?parseCode(coachCode):null;
+  $('#rt').textContent=T?e.title+'　'+coachCode:e.title;$('#rd').textContent=T?coachDesc(T):e.desc;
   $('#chips').innerHTML='';$('#res').innerHTML='';say('');setMeter(null);
-  $('#mwrap').hidden=!e.meter;$('#hint').hidden=!e.meter;cv.hidden=!e.cv;$('#demo').hidden=!e.demo;
+  $('#mwrap').hidden=!e.meter||(T&&T.type==='F');$('#hint').hidden=!e.meter;cv.hidden=!e.cv;$('#demo').hidden=!e.demo;
   $('#refs').hidden=!e.refs;
   $('#refs').innerHTML=e.refs?[0,2,4,5,7].map(d=>`<button data-ref="${base+d}">${NAME[DEG.indexOf(d)]}</button>`).join(''):'';
   $('#go').textContent='开始';$('#go').hidden=false;show('run');if(e.cv)fit();
@@ -477,6 +592,12 @@ document.addEventListener('click',async ev=>{
   if(b.dataset.stage){store.set('sing.stage',+b.dataset.stage);return drawHome()}
   if(b.dataset.try){await ensureAudio();silence();const m=+b.dataset.try;for(const d of [0,2,4,5,7])await tone(m+d,.45);return}
   if(b.dataset.ref){await ensureAudio();return tone(+b.dataset.ref,1.2)}
+  if(b.id==='coach'){const s=normCode($('#code').value);
+    if(!CODE.test(s)){$('#codeerr').textContent=s?'这个任务码不对，检查一下有没有打错。':'先填任务码。';return}
+    coachCode=s;store.set('sing.code',s);return open('coach')}
+  if(b.id==='copy'||b.id==='last'){const t=b.id==='copy'?$('#rep').value:store.get('sing.report',''),done=()=>{const o=b.textContent;b.textContent='已复制';setTimeout(()=>{b.textContent=o},1500)};
+    try{await navigator.clipboard.writeText(t);done()}catch(e){const a=$('#rep');if(a){a.focus();a.select();try{document.execCommand('copy');done()}catch(_){}}}
+    return}
   if(b.id==='chg'){pending=null;return show('setup')}
   if(b.id==='back')return goHome();
   if(b.id==='go')return start();
